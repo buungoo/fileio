@@ -5,6 +5,7 @@ use opencv::{
     videoio::{VideoCapture, VideoCaptureAPIs},
 };
 use ractor::{Actor, ActorRef, cast, factory::FactoryMessage};
+use tokio::task;
 
 use crate::frame_processor::{FrameProcessorMessage, FrameProcessorWorker};
 
@@ -15,6 +16,7 @@ pub struct FrameMessage {
 
 pub enum FrameLoaderMsg {
     Start,
+    ReadNext,
 }
 
 pub struct FrameLoaderState {
@@ -40,7 +42,10 @@ impl FrameLoaderActor {
         match msg {
             FrameLoaderMsg::Start => {
                 let myself = myself.clone();
-                match VideoCapture::from_file(&state.video_path, VideoCaptureAPIs::CAP_AVFOUNDATION as i32) {
+                match VideoCapture::from_file(
+                    &state.video_path,
+                    VideoCaptureAPIs::CAP_AVFOUNDATION as i32,
+                ) {
                     Ok(mut video) => {
                         match video.is_opened() {
                             Ok(true) => {
@@ -51,7 +56,10 @@ impl FrameLoaderActor {
                                 loop {
                                     match video.read(&mut frame) {
                                         Ok(true) => {
-                                            println!("Read frame {}, dispatching to factory...", frame_id);
+                                            println!(
+                                                "Read frame {}, dispatching to factory...",
+                                                frame_id
+                                            );
 
                                             let frame_msg = FrameMessage {
                                                 frame_id,
@@ -72,15 +80,19 @@ impl FrameLoaderActor {
                                             //     let _ = cast!(processor_actor, frame_msg);
                                             // }
                                             frame_id += 1;
+                                            task::yield_now().await;
                                         }
                                         Ok(false) => {
-                                            println!("End of video. Processed {} frames.", frame_id);
-                                            break
+                                            println!(
+                                                "End of video. Processed {} frames.",
+                                                frame_id
+                                            );
+                                            break;
                                         }
                                         Err(e) => {
                                             println!("Error: {}", e);
-                                            break
-                                        } 
+                                            break;
+                                        }
                                     }
                                 }
                             }
@@ -93,6 +105,9 @@ impl FrameLoaderActor {
 
                 // Stop the actor after processing is complete
                 myself.stop(None);
+            }
+            FrameLoaderMsg::ReadNext => {
+                ;
             }
         }
         Ok(())
