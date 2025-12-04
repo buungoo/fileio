@@ -22,6 +22,8 @@ pub enum FrameLoaderMsg {
 pub struct FrameLoaderState {
     pub video_path: String,
     pub factory: ActorRef<FactoryMessage<(), FrameProcessorMessage>>,
+    pub video: Option<VideoCapture>,
+    pub frame_id: usize,
 }
 
 // Specify what message enum this actor should handle
@@ -35,79 +37,87 @@ impl FrameLoaderActor {
         Ok(FrameLoaderState {
             video_path: args.0,
             factory: args.1,
+            video: None,
+            frame_id: 0,
         })
     );
 
     actor_handle!({
         match msg {
             FrameLoaderMsg::Start => {
-                let myself = myself.clone();
+                // Open video once
                 match VideoCapture::from_file(
                     &state.video_path,
                     VideoCaptureAPIs::CAP_AVFOUNDATION as i32,
                 ) {
-                    Ok(mut video) => {
-                        match video.is_opened() {
-                            Ok(true) => {
-                                println!("Successfully opened video: {}", state.video_path);
+                    Ok(video) => {
+                        if let Ok(true) = video.is_opened() {
+                            println!("Successfully opened video: {}", state.video_path);
+                            state.video = Some(video);
 
-                                let mut frame_id = 0;
-                                let mut frame = Mat::default();
-                                loop {
-                                    match video.read(&mut frame) {
-                                        Ok(true) => {
-                                            println!(
-                                                "Read frame {}, dispatching to factory...",
-                                                frame_id
-                                            );
-
-                                            let frame_msg = FrameMessage {
-                                                frame_id,
-                                                data: frame.clone(),
-                                            };
-
-                                            use ractor::factory::{Job, JobOptions};
-
-                                            let _ =
-                                                state.factory.cast(FactoryMessage::Dispatch(Job {
-                                                    key: (),
-                                                    msg: FrameProcessorMessage::Process(frame_msg),
-                                                    options: JobOptions::default(),
-                                                    accepted: None,
-                                                }));
-
-                                            // if let Ok((processor_actor, _handle)) = Actor::spawn(None, FrameProcessorActor, ()).await {
-                                            //     let _ = cast!(processor_actor, frame_msg);
-                                            // }
-                                            frame_id += 1;
-                                            task::yield_now().await;
-                                        }
-                                        Ok(false) => {
-                                            println!(
-                                                "End of video. Processed {} frames.",
-                                                frame_id
-                                            );
-                                            break;
-                                        }
-                                        Err(e) => {
-                                            println!("Error: {}", e);
-                                            break;
-                                        }
-                                    }
-                                }
-                            }
-                            Ok(false) => println!("Failed to open video: {}", state.video_path),
-                            Err(e) => println!("Error checking video status: {}", e),
+                            // Kick off first read
+                            let _ = cast!(myself, FrameLoaderMsg::ReadNext);
+                        } else {
+                            println!("Failed to open video: {}", state.video_path);
+                            myself.stop(None);
                         }
                     }
-                    Err(e) => println!("Error opening video file: {}", e),
+                    Err(e) => {
+                        println!("Error opening video file: {}", e);
+                        myself.stop(None);
+                    }
                 }
-
-                // Stop the actor after processing is complete
-                myself.stop(None);
             }
             FrameLoaderMsg::ReadNext => {
-                ;
+                let mut done = false;
+
+                if let Some(video) = &mut state.video {
+                    let mut frame = Mat::default();
+                    match video.read(&mut frame) {
+                        Ok(true) => {
+                            let frame_id = state.frame_id;
+                            println!("Read frame {}, dispatching to factory...", frame_id);
+
+                            let frame_msg = FrameMessage {
+                                frame_id,
+                                data: frame.clone(),
+                            };
+
+                            use ractor::factory::{Job, JobOptions};
+
+                            let _ = state.factory.cast(FactoryMessage::Dispatch(Job {
+                                key: (),
+                                msg: FrameProcessorMessage::Process(frame_msg),
+                                options: JobOptions::default(),
+                                accepted: None,
+                            }));
+
+                            state.frame_id += 1;
+
+                            // Schedule *next* frame as a new message
+                            let _ = cast!(myself, FrameLoaderMsg::ReadNext);
+                        }
+                        Ok(false) => {
+                            println!("End of video. Processed {} frames.", state.frame_id);
+                            done = true;
+                        }
+                        Err(e) => {
+                            println!("Error: {}", e);
+                            done = true;
+                        }
+                    }
+                } else {
+                    println!("Video not opened; stopping.");
+                    done = true;
+                }
+
+                if done {
+                    // Tell the factory to finish the current requests and then exit
+                    let _ = state.factory.cast(FactoryMessage::DrainRequests);
+
+                    // Tell the loader to exit
+                    myself.stop(None);
+                }
             }
         }
         Ok(())
