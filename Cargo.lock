@@ -167,6 +167,7 @@ name = "fileio"
 version = "0.1.0"
 dependencies = [
  "dsl-ractor",
+ "once_cell",
  "opencv",
  "ractor",
  "tokio",

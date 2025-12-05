@@ -3,6 +3,7 @@ use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort, call, cast, fact
 use opencv::prelude::MatTraitConst;
 
 use crate::frame_loader::FrameMessage;
+use crate::time_utils::elapsed_ms;
 
 pub enum FrameProcessorMessage {
     Process(FrameMessage),
@@ -39,11 +40,22 @@ impl Worker for FrameProcessorWorker {
     ) -> Result<Self::Key, ActorProcessingErr> {
         match msg {
             FrameProcessorMessage::Process(frame_message) => {
-                println!("Worker {} received frame_id {} :", wid, frame_message.frame_id);
-                println!("  Size: {}x{}", frame_message.data.cols(), frame_message.data.rows());
-                println!("  Channels: {}", frame_message.data.channels());
-                println!("  Depth: {}", frame_message.data.depth());
-                println!("  Type: {}", frame_message.data.typ());
+                println!(
+                    "[{:>6} ms] Worker {} on thread {:?} processing frame {}",
+                    elapsed_ms(),
+                    wid,
+                    std::thread::current().id(),
+                    frame_message.frame_id,
+                );
+                println!();
+                // println!(
+                //     "Worker {} received frame_id {} :",
+                //     wid, frame_message.frame_id
+                // );
+                // println!("  Size: {}x{}", frame_message.data.cols(), frame_message.data.rows());
+                // println!("  Channels: {}", frame_message.data.channels());
+                // println!("  Depth: {}", frame_message.data.depth());
+                // println!("  Type: {}", frame_message.data.typ());
             }
         }
         Ok(())

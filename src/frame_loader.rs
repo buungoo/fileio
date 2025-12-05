@@ -8,6 +8,7 @@ use ractor::{Actor, ActorRef, cast, factory::FactoryMessage};
 use tokio::task;
 
 use crate::frame_processor::{FrameProcessorMessage, FrameProcessorWorker};
+use crate::time_utils::elapsed_ms;
 
 pub struct FrameMessage {
     pub frame_id: usize,
@@ -76,7 +77,14 @@ impl FrameLoaderActor {
                     match video.read(&mut frame) {
                         Ok(true) => {
                             let frame_id = state.frame_id;
+                            println!(
+                                "[{:>6} ms] Loader on thread: {:?}, frame {} dispatching",
+                                elapsed_ms(),
+                                std::thread::current().id(),
+                                frame_id
+                            );
                             println!("Read frame {}, dispatching to factory...", frame_id);
+                            println!();
 
                             let frame_msg = FrameMessage {
                                 frame_id,
@@ -93,6 +101,10 @@ impl FrameLoaderActor {
                             }));
 
                             state.frame_id += 1;
+
+                            if state.frame_id % 6 == 0 {
+                                task::yield_now().await;
+                            }
 
                             // Schedule *next* frame as a new message
                             let _ = cast!(myself, FrameLoaderMsg::ReadNext);
