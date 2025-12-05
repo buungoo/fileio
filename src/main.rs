@@ -1,3 +1,5 @@
+use std::thread;
+
 use ractor::{Actor, cast, factory::{Factory, FactoryArguments, queues, routing}};
 
 mod frame_loader;
@@ -16,8 +18,8 @@ async fn main() {
             FrameProcessorMessage,
             (),
             FrameProcessorWorker,
-            routing::QueuerRouting<(), FrameProcessorMessage>,
-            // routing::RoundRobinRouting<(), FrameProcessorMessage>,
+            // routing::QueuerRouting<(), FrameProcessorMessage>,
+            routing::RoundRobinRouting<(), FrameProcessorMessage>,
             queues::DefaultQueue<(), FrameProcessorMessage>,
         >::default();
 
@@ -27,7 +29,7 @@ async fn main() {
             .worker_builder(Box::new(FrameProcessorWorkerBuilder { initial_value: () }))
             .queue(Default::default())
             .router(Default::default())
-            .num_initial_workers(10)
+            .num_initial_workers(9)
             .build();
 
     // Spawn the factory
@@ -36,19 +38,40 @@ async fn main() {
             .await
             .expect("Failed to startup frame processor factory");
 
+    // Create a channel to communicate with the frame loader thread
+    let (tx, rx) = std::sync::mpsc::channel();
+
+    // Spawn frame loader on a dedicated thread
     let factory_ref = frame_processor_factory.clone();
+    let video_path = "Project1.mp4".to_string();
+    
+    let loader_thread = thread::spawn(move || {
+        // Create a separate Tokio runtime for the frame loader
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
 
-    // Spawn frame loader
-    let (frame_loader_actor, frame_loader_handle) =
-        Actor::spawn(None, FrameLoaderActor, ("Project1.mp4".to_string(), frame_processor_factory))
-            .await
-            .expect("Frame loader actor failed to start");
+        rt.block_on(async {
+            // Spawn frame loader on its own runtime
+            let (frame_loader_actor, frame_loader_handle) =
+                Actor::spawn(None, FrameLoaderActor, (video_path, factory_ref))
+                    .await
+                    .expect("Frame loader actor failed to start");
 
-    // Async call to frame loader to start loading the frames
-    let _ = cast!(frame_loader_actor, FrameLoaderMsg::Start);
+            // Async call to frame loader to start loading the frames
+            let _ = cast!(frame_loader_actor, FrameLoaderMsg::Start);
 
-    // Wait until all jobs have been queued
-    frame_loader_handle.await.unwrap();
+            // Wait until all jobs have been queued
+            let _ = frame_loader_handle.await;
+            
+            tx.send(()).unwrap();
+        });
+    });
+
+    // Wait for frame loader to finish
+    let _ = rx.recv().unwrap();
+    loader_thread.join().unwrap();
 
     frame_processor_factory_handle.await.unwrap();
 }

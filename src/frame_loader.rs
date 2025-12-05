@@ -102,9 +102,9 @@ impl FrameLoaderActor {
 
                             state.frame_id += 1;
 
-                            if state.frame_id % 5 == 0 {
-                                task::yield_now().await;
-                            }
+                            // if state.frame_id % 5 == 0 {
+                            //     task::yield_now().await;
+                            // }
 
                             // Schedule *next* frame as a new message
                             let _ = cast!(myself, FrameLoaderMsg::ReadNext);
