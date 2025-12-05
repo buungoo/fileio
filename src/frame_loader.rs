@@ -102,7 +102,7 @@ impl FrameLoaderActor {
 
                             state.frame_id += 1;
 
-                            if state.frame_id % 6 == 0 {
+                            if state.frame_id % 5 == 0 {
                                 task::yield_now().await;
                             }
 
