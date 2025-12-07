@@ -1,13 +1,12 @@
 use dsl_ractor::{actor, actor_handle, actor_pre_start};
 use opencv::{
     core::Mat,
-    prelude::{MatTraitConst, VideoCaptureTrait, VideoCaptureTraitConst},
+    prelude::{VideoCaptureTrait, VideoCaptureTraitConst},
     videoio::{VideoCapture, VideoCaptureAPIs},
 };
-use ractor::{Actor, ActorRef, cast, factory::FactoryMessage};
-use tokio::task;
+use ractor::{ActorRef, cast, factory::FactoryMessage};
 
-use crate::frame_processor::{FrameProcessorMessage, FrameProcessorWorker};
+use crate::frame_processor::FrameProcessorMessage;
 use crate::time_utils::elapsed_ms;
 
 pub struct FrameMessage {
@@ -93,18 +92,17 @@ impl FrameLoaderActor {
 
                             use ractor::factory::{Job, JobOptions};
 
-                            let _ = state.factory.cast(FactoryMessage::Dispatch(Job {
-                                key: (),
-                                msg: FrameProcessorMessage::Process(frame_msg),
-                                options: JobOptions::default(),
-                                accepted: None,
-                            }));
+                            let _ = cast!(
+                                &state.factory,
+                                FactoryMessage::Dispatch(Job {
+                                    key: (),
+                                    msg: FrameProcessorMessage::Process(frame_msg),
+                                    options: JobOptions::default(),
+                                    accepted: None,
+                                })
+                            );
 
                             state.frame_id += 1;
-
-                            // if state.frame_id % 5 == 0 {
-                            //     task::yield_now().await;
-                            // }
 
                             // Schedule *next* frame as a new message
                             let _ = cast!(myself, FrameLoaderMsg::ReadNext);

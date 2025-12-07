@@ -1,8 +1,7 @@
-use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort, call, cast, factory::*};
+use std::time::Duration;
+
+use ractor::{Actor, ActorProcessingErr, ActorRef, call, cast, factory::*};
 // use dsl_ractor::{actor, actor_handle, actor_pre_start};
-use opencv::prelude::MatTraitConst;
-use rand::Rng;
-use tokio::time::{Duration, sleep};
 
 use crate::frame_loader::FrameMessage;
 use crate::time_utils::elapsed_ms;
@@ -42,6 +41,7 @@ impl Worker for FrameProcessorWorker {
     ) -> Result<Self::Key, ActorProcessingErr> {
         match msg {
             FrameProcessorMessage::Process(frame_message) => {
+                // tokio::time::sleep(Duration::from_millis(5)).await;
                 println!(
                     "[{:>6} ms] Worker {} on thread {:?} processing frame {}",
                     elapsed_ms(),
@@ -73,19 +73,3 @@ impl WorkerBuilder<FrameProcessorWorker, ()> for FrameProcessorWorkerBuilder {
         (FrameProcessorWorker, self.initial_value)
     }
 }
-
-// #[actor(msg = FrameMessage, state = FrameProcessorState, args = ())]
-// pub struct FrameProcessorActor;
-//
-// impl FrameProcessorActor {
-//     actor_pre_start!(Ok(FrameProcessorState));
-//
-//     actor_handle!({
-//         println!("Received frame {}", msg.frame_id);
-//         println!("  Size: {}x{}", msg.data.cols(), msg.data.rows());
-//         println!("  Channels: {}", msg.data.channels());
-//         println!("  Depth: {}", msg.data.depth());
-//         println!("  Type: {}", msg.data.typ());
-//         Ok(())
-//     });
-// }
