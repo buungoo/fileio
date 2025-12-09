@@ -14,6 +14,9 @@ use frame_processor::{FrameProcessorMessage, FrameProcessorWorker, FrameProcesso
 
 #[tokio::main]
 async fn main() {
+    let config = env!("YOLOV7_CFG");
+    let weights = env!("YOLOV7_WEIGHTS");
+    println!("{config} {weights}");
     // Specify factory skeleton
     let frame_processor_factory_definition = Factory::<
         (),
